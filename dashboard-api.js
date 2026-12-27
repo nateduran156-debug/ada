@@ -21,11 +21,11 @@ export function startDashboard({client,state,save,audit,ids,roles,tagOptions,gro
    if(req.method==='OPTIONS')return send(res,204,{});
    if(url.pathname==='/dashboard/login'&&req.method==='GET'){
     if(!clientId())return send(res,503,{error:'Bot not ready'});
-    const s=token();states.set(s,Date.now()+300000);
+    const s=token();states.set(s,Date.now()+300000);res.setHeader('Set-Cookie','ada_oauth='+s+'; HttpOnly; Secure; SameSite=Lax; Path=/dashboard/callback; Max-Age=300');
     const u=new URL('https://discord.com/oauth2/authorize');u.search=new URLSearchParams({client_id:clientId(),redirect_uri:callback,response_type:'code',scope:'identify',state:s}).toString();return redirect(res,u.toString());
    }
    if(url.pathname==='/dashboard/callback'&&req.method==='GET'){
-    const s=url.searchParams.get('state'),expiry=states.get(s);states.delete(s);if(!expiry||expiry<Date.now())return send(res,403,{error:'Invalid login state'});
+    const s=url.searchParams.get('state'),expiry=states.get(s);states.delete(s);if(!expiry||expiry<Date.now()||!String(req.headers.cookie||'').split('; ').includes('ada_oauth='+s))return send(res,403,{error:'Invalid login state'});
     const code=url.searchParams.get('code');if(!code)return send(res,400,{error:'Login cancelled'});
     const t=await fetch('https://discord.com/api/v10/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId(),client_secret:e.DISCORD_CLIENT_SECRET,grant_type:'authorization_code',code,redirect_uri:callback}),signal:AbortSignal.timeout(15000)});
     if(!t.ok)return send(res,502,{error:'Discord login failed'});const tok=await t.json();
