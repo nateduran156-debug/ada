@@ -5,7 +5,8 @@ const e=process.env, ids=(e.GROUP_IDS||'579280638,1091327152,395835562').split('
 for(const k of ['DISCORD_TOKEN','GUILD_ID','OWNER_ID','ROBLOX_API_KEY']) if(!e[k]) throw Error('Missing '+k);
 if(ids.length!==3||ids.some(x=>!/^\d+$/.test(x))) throw Error('Set three numeric GROUP_IDS');
 const kanekiGroup=ids[1],kanekiRoleId='930808463';
-const approved=(g,path)=>((g===kanekiGroup&&path?.split('/').pop()===kanekiRoleId)||(e.ALLOWED_ROLE_IDS||'').split(',').map(x=>x.trim()).includes(path?.split('/').pop()));
+const extra1200Roles=new Set();
+const approved=(g,path)=>extra1200Roles.has(g+':'+path?.split('/').pop())||((g===kanekiGroup&&path?.split('/').pop()===kanekiRoleId)||(e.ALLOWED_ROLE_IDS||'').split(',').map(x=>x.trim()).includes(path?.split('/').pop()));
 const loyaltyGroup='495825805';if(!ids.includes(loyaltyGroup))ids.push(loyaltyGroup);
 const loyaltyRole=r=>['loyal','unloyal'].includes(String(r.displayName||'').trim().toLowerCase());
 const dir=e.DATA_DIR||'./data';fs.mkdirSync(dir,{recursive:true});const file=dir+'/state.json';
@@ -28,7 +29,7 @@ function panel(title,lines,menu,subtitle){
 async function api(path,method='GET',body){const r=await fetch('https://apis.roblox.com/cloud/v2/'+path,{method,headers:{'x-api-key':e.ROBLOX_API_KEY,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});if(!r.ok){const detail=await r.text();console.error('Roblox API',method,path,r.status,detail);throw Error('Roblox API '+r.status+' — '+method+' '+path.split('?')[0]+' (check Railway logs)');}return r.status===204?{}:JSON.parse(await r.text()||'{}')}
 async function list(g,endpoint,key){let out=[],token='';do{const q=new URLSearchParams({maxPageSize:'20'});if(token)q.set('pageToken',token);const p=await api(`groups/${g}/${endpoint}?${q}`);out.push(...(p[key]||[]));token=p.nextPageToken||''}while(token);return out}
 async function user(name){const r=await fetch('https://users.roblox.com/v1/usernames/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usernames:[name],excludeBannedUsers:false}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Username lookup failed '+r.status);const u=(await r.json()).data?.[0];if(!u)throw Error('Roblox username not found');return u}
-const roles=g=>list(g,'roles','groupRoles');const members=g=>list(g,'memberships','groupMemberships');const requests=g=>list(g,'join-requests','groupJoinRequests');
+const roles=async g=>{const rr=await list(g,'roles','groupRoles');if(g==='579280638'){for(const r of rr){const name=String(r.displayName||'').trim().toLowerCase();if(['#1200 gradient','1200 gradient','tag manager'].includes(name))extra1200Roles.add(g+':'+r.path.split('/').pop())}}return rr};const members=g=>list(g,'memberships','groupMemberships');const requests=g=>list(g,'join-requests','groupJoinRequests');
 const names={};async function groupName(g){if(names[g])return names[g];try{const p=await api('groups/'+g);return names[g]=p.displayName||p.name||g}catch{return g}}
 const commands=[];function cmd(n,d){const c=new SlashCommandBuilder().setName(n).setDescription(d);commands.push(c);return c}const username=c=>c.addStringOption(o=>o.setName('username').setDescription('Roblox username').setRequired(true));const tag=c=>c.addStringOption(o=>o.setName('role').setDescription('Select a Roblox tag').setRequired(true).setAutocomplete(true));
 for(const n of ['wl-add','wl-remove','whitelistuser'])cmd(n,'Manage whitelisted users').addUserOption(o=>o.setName('user').setDescription('Discord user').setRequired(true));cmd('whitelistrole','Manage whitelisted roles').addRoleOption(o=>o.setName('role').setDescription('Discord role').setRequired(true));
