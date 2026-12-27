@@ -26,7 +26,7 @@ function audit(i,action,details){const entry={time:new Date().toISOString(),acto
 function save(){
  const snapshot=JSON.stringify(state);
  pending=pending.catch(()=>{}).then(()=>pool.query("UPDATE bot_state SET data=$1::jsonb, updated_at=now() WHERE id='main'",[snapshot]));
- pending=pending.catch(err=>{console.error('Previous Postgres save failed:',err.message)}).then(()=>pool.query("UPDATE bot_state SET data=$1::jsonb, updated_at=now() WHERE id='main'",[snapshot]));
+ pending.catch(err=>console.error('Postgres save failed:',err.message));
 }
 const client=new Client({intents:[GatewayIntentBits.Guilds]});
 const owner=i=>i.user.id===e.OWNER_ID;const founder=i=>owner(i)||state.founders.includes(i.user.id);const allowed=i=>founder(i)||state.users.includes(i.user.id)||state.roles.some(r=>i.member?.roles?.cache?.has(r)||i.member?.roles?.includes?.(r)||(!i.guildId&&client.guilds.cache.get(e.GUILD_ID)?.members.cache.get(i.user.id)?.roles.cache.has(r)));
