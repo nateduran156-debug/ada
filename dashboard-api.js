@@ -52,7 +52,7 @@ export function startDashboard({client,state,save,audit,ids,roles,tagOptions,gro
     if(b.action==='tag'){
      const opt=(await tagOptions()).find(x=>x.key===b.role);if(!opt||!canGive(id,opt.g,opt.r.path))return send(res,403,{error:'Tag not allowed'});
      const u=await user(String(b.username||''));const m=(await members(opt.g)).find(x=>x.user==='users/'+u.id);if(!m)return send(res,400,{error:'Not a member'});
-     if(!founder(id)&&(m.roles||[m.role]).some(p=>state.locks.includes(p)||!approved(opt.g,p)))return send(res,403,{error:'Current role protected'});
+     if(!founder(id)&&(m.roles||[m.role]).some(p=>state.locks.includes(p)))return send(res,403,{error:'Current role is explicitly locked'});
      await api(m.path,'PATCH',{role:opt.r.path});audit(i,'tag-change',{group:opt.g,user:u.name,from:m.role||m.roles,to:opt.r.displayName});return send(res,200,{ok:true});
     }
     if(!founder(id))return send(res,403,{error:'Founder required'});
