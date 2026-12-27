@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import {Client,GatewayIntentBits,SlashCommandBuilder,MessageFlags,ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,ActionRowBuilder,StringSelectMenuBuilder,escapeMarkdown} from 'discord.js';
 import fs from 'node:fs';
+import pg from 'pg';
 const e=process.env, ids=(e.GROUP_IDS||'579280638,1091327152,395835562').split(',').map(x=>x.trim());
 for(const k of ['DISCORD_TOKEN','GUILD_ID','OWNER_ID','ROBLOX_API_KEY']) if(!e[k]) throw Error('Missing '+k);
 if(ids.length!==3||ids.some(x=>!/^\d+$/.test(x))) throw Error('Set three numeric GROUP_IDS');
@@ -10,10 +11,22 @@ const approved=(g,path)=>extra1200Roles.has(g+':'+path?.split('/').pop())||((g==
 const loyaltyGroup='495825805';if(!ids.includes(loyaltyGroup))ids.push(loyaltyGroup);
 const loyaltyRole=r=>['loyal','unloyal'].includes(String(r.displayName||'').trim().toLowerCase());
 const dir=e.DATA_DIR||'./data';fs.mkdirSync(dir,{recursive:true});const file=dir+'/state.json';
-const state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{users:[],roles:[],blacklist:[],locks:[],watch:{}};
+const initial=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{users:[],roles:[],blacklist:[],locks:[],watch:{}};
+if(!e.DATABASE_URL) throw Error('Missing DATABASE_URL');
+const pool=new pg.Pool({connectionString:e.DATABASE_URL,connectionTimeoutMillis:15000});
+pool.on('error',err=>console.error('Postgres pool:',err.message));
+await pool.query('CREATE TABLE IF NOT EXISTS bot_state (id text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+await pool.query("INSERT INTO bot_state(id,data) VALUES ('main',$1::jsonb) ON CONFLICT (id) DO NOTHING",[JSON.stringify(initial)]);
+const state=(await pool.query("SELECT data FROM bot_state WHERE id='main'")).rows[0].data;
+state.users??=[];state.roles??=[];state.blacklist??=[];state.locks??=[];state.watch??={};
+let pending=Promise.resolve();
 state.founders??=[];state.access??={};state.history??=[];state.auditChannel??=null;
 function audit(i,action,details){const entry={time:new Date().toISOString(),actor:i.user.id,action,...details};state.history.push(entry);state.history=state.history.slice(-1000);save();if(state.auditChannel)client.channels.fetch(state.auditChannel).then(ch=>ch?.send({...panel('Staff audit',['Action: '+action,'Staff: '+entry.actor,'Details: '+JSON.stringify(details)]),flags:MessageFlags.IsComponentsV2})).catch(console.error)}
-function save(){fs.writeFileSync(file+'.tmp',JSON.stringify(state));fs.renameSync(file+'.tmp',file)}
+function save(){
+ const snapshot=JSON.stringify(state);
+ pending=pending.catch(()=>{}).then(()=>pool.query("UPDATE bot_state SET data=$1::jsonb, updated_at=now() WHERE id='main'",[snapshot]));
+ pending.catch(err=>console.error('Postgres save failed:',err.message));
+}
 const client=new Client({intents:[GatewayIntentBits.Guilds]});
 const owner=i=>i.user.id===e.OWNER_ID;const founder=i=>owner(i)||state.founders.includes(i.user.id);const allowed=i=>founder(i)||state.users.includes(i.user.id)||state.roles.some(r=>i.member?.roles?.cache?.has(r)||i.member?.roles?.includes?.(r)||(!i.guildId&&client.guilds.cache.get(e.GUILD_ID)?.members.cache.get(i.user.id)?.roles.cache.has(r)));
 const clean=x=>escapeMarkdown(String(x)).replace(/[\r\n]/g,' ');
@@ -68,3 +81,5 @@ if(n==='checkgroup'){const lines=[];for(const g of ids){const m=(await members(g
 client.on('interactionCreate',i=>run(i).catch(async err=>{console.error(err.message);try{const p=panel('Unable to complete',[clean(err.message)]);if(i.deferred||i.replied)await i.editReply(p);else await i.reply({...p,flags:MessageFlags.Ephemeral|MessageFlags.IsComponentsV2})}catch(x){console.error(x.message)}}));
 let busy=false;async function poll(){if(busy)return;busy=true;try{for(const [id,w] of Object.entries(state.watch)){const current=[];for(const g of ids){const m=(await members(g)).find(x=>x.user==='users/'+id);current.push([g,m?.roles||m?.role||null])}const next=JSON.stringify(current);if(w.last&&w.last!==next){const ch=await client.channels.fetch(w.channel);await ch.send({...panel('Role change detected',[clean(w.name),'Previous: '+clean(w.last),'Current: '+clean(next)]),flags:MessageFlags.IsComponentsV2})}if(state.watch[id]===w){w.last=next;save()}}}catch(err){console.error('Monitor:',err.message)}finally{busy=false}}
 client.once('clientReady',async()=>{try{await client.application.commands.set(commands.map(c=>({...c.toJSON(),contexts:[0,1,2],integration_types:[0,1]})));await client.application.commands.set([],e.GUILD_ID);console.log('Commands registered; bot ready');setInterval(()=>{for(const [k,s] of sessions)if(s.expires<Date.now())sessions.delete(k);if(Object.keys(state.watch).length)void poll()},300000)}catch(err){console.error(err.message);process.exit(1)}});client.login(e.DISCORD_TOKEN).catch(err=>{console.error(err.message);process.exit(1)});
+
+for(const sig of ['SIGTERM','SIGINT'])process.once(sig,async()=>{try{await pending;await pool.end();client.destroy()}catch(err){console.error('Shutdown:',err.message)}finally{process.exit(0)}});
