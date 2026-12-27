@@ -58,23 +58,23 @@ export function startDashboard({client,state,save,audit,ids,roles,tagOptions,gro
     if(!founder(id))return send(res,403,{error:'Founder required'});
     if(b.action==='staff'&&owner(id)){
      if(!/^\d{17,20}$/.test(b.id||''))return send(res,400,{error:'Invalid Discord ID'});
-     const arr=b.kind==='role'?state.roles:state.users;const idx=arr.indexOf(b.id);if(b.enabled&&idx<0)arr.push(b.id);if(!b.enabled&&idx>=0)arr.splice(idx,1);save();audit(i,'staff-access',{target:b.id,enabled:!!b.enabled,kind:b.kind});return send(res,200,{ok:true});
+     const arr=b.kind==='role'?state.roles:state.users;const idx=arr.indexOf(b.id);if(b.enabled&&idx<0)arr.push(b.id);if(!b.enabled&&idx>=0)arr.splice(idx,1);await save();audit(i,'staff-access',{target:b.id,enabled:!!b.enabled,kind:b.kind});return send(res,200,{ok:true});
     }
     if(b.action==='founder'&&owner(id)){
      if(!/^\d{17,20}$/.test(b.id||'')||b.id===e.OWNER_ID)return send(res,400,{error:'Invalid ID'});
-     const idx=state.founders.indexOf(b.id);if(b.enabled&&idx<0)state.founders.push(b.id);if(!b.enabled&&idx>=0)state.founders.splice(idx,1);save();audit(i,'founder-whitelist',{target:b.id,enabled:!!b.enabled});return send(res,200,{ok:true});
+     const idx=state.founders.indexOf(b.id);if(b.enabled&&idx<0)state.founders.push(b.id);if(!b.enabled&&idx>=0)state.founders.splice(idx,1);await save();audit(i,'founder-whitelist',{target:b.id,enabled:!!b.enabled});return send(res,200,{ok:true});
     }
     if(b.action==='access'){
      if(!/^\d{17,20}$/.test(b.id||''))return send(res,400,{error:'Invalid ID'});
      const keys=(await tagOptions()).map(x=>x.key);if(b.access!=='all'&&(!Array.isArray(b.access)||b.access.some(x=>!keys.includes(x))))return send(res,400,{error:'Invalid tags'});
-     state.access[b.id]=b.access;save();audit(i,'tag-access',{user:b.id,access:b.access});return send(res,200,{ok:true});
+     state.access[b.id]=b.access;await save();audit(i,'tag-access',{user:b.id,access:b.access});return send(res,200,{ok:true});
     }
     if(b.action==='lock'){
      const opt=(await tagOptions()).find(x=>x.key===b.role);if(!opt)return send(res,400,{error:'Invalid tag'});
-     const idx=state.locks.indexOf(opt.r.path);if(b.enabled&&idx<0)state.locks.push(opt.r.path);if(!b.enabled&&idx>=0)state.locks.splice(idx,1);save();audit(i,'tag-lock',{role:opt.key,enabled:!!b.enabled});return send(res,200,{ok:true});
+     const idx=state.locks.indexOf(opt.r.path);if(b.enabled&&idx<0)state.locks.push(opt.r.path);if(!b.enabled&&idx>=0)state.locks.splice(idx,1);await save();audit(i,'tag-lock',{role:opt.key,enabled:!!b.enabled});return send(res,200,{ok:true});
     }
     if(b.action==='blacklist'){
-     const u=await user(String(b.username||''));const v=String(u.id),idx=state.blacklist.indexOf(v);if(b.enabled&&idx<0)state.blacklist.push(v);if(!b.enabled&&idx>=0)state.blacklist.splice(idx,1);save();audit(i,'blacklist',{user:u.name,enabled:!!b.enabled});return send(res,200,{ok:true});
+     const u=await user(String(b.username||''));const v=String(u.id),idx=state.blacklist.indexOf(v);if(b.enabled&&idx<0)state.blacklist.push(v);if(!b.enabled&&idx>=0)state.blacklist.splice(idx,1);await save();audit(i,'blacklist',{user:u.name,enabled:!!b.enabled});return send(res,200,{ok:true});
     }
     return send(res,400,{error:'Unsupported action'});
    }
